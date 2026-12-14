@@ -1,0 +1,45 @@
+{
+  "ok": false,
+  "checks": [
+    {
+      "check": "python",
+      "ok": true,
+      "hint": ""
+    },
+    {
+      "check": "numpy==2.4.6",
+      "ok": true,
+      "hint": ""
+    },
+    {
+      "check": "matplotlib==3.11.2",
+      "ok": false,
+      "hint": "chưa cài: chạy make setup"
+    },
+    {
+      "check": "pytest==8.4.2",
+      "ok": false,
+      "hint": "đang có 9.2.0: chạy make setup"
+    },
+    {
+      "check": "MSHV.txt",
+      "ok": false,
+      "hint": "ghi mã số học viên (4–20 ký tự chữ/số) vào MSHV.txt"
+    },
+    {
+      "check": "data/my_data hash",
+      "ok": true,
+      "hint": ""
+    },
+    {
+      "check": "data/my_data khớp MSHV",
+      "ok": false,
+      "hint": "dữ liệu sinh từ MSHV khác: chạy lại python run.py gen-data"
+    },
+    {
+      "check": "ghi results/",
+      "ok": true,
+      "hint": ""
+    }
+  ]
+}

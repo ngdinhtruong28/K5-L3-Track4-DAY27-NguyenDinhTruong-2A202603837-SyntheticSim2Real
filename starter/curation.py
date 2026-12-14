@@ -10,7 +10,13 @@ def cosine_sim_matrix(A: np.ndarray, B: np.ndarray) -> np.ndarray:
     An toàn với vector không (chia cho max(||v||_2, 1e-12)).
     Ví dụ: A = [[1, 0]], B = [[1, 1], [0, 2]] -> [[0.707107, 0.0]].
     """
-    raise NotImplementedError("TODO CP3: cosine_sim_matrix")
+    A = np.asarray(A, dtype=float)
+    B = np.asarray(B, dtype=float)
+    if A.ndim != 2 or B.ndim != 2 or A.shape[1] != B.shape[1]:
+        raise ValueError("A và B phải là ma trận cùng số chiều")
+    an = np.maximum(np.linalg.norm(A, axis=1, keepdims=True), 1e-12)
+    bn = np.maximum(np.linalg.norm(B, axis=1, keepdims=True), 1e-12)
+    return (A / an) @ (B / bn).T
 
 
 def dedup_and_decontaminate(
@@ -32,7 +38,38 @@ def dedup_and_decontaminate(
     Trả về `(final_keep_mask, stats)` với `stats` gồm:
         `candidates_in`, `dropped_val_leak`, `dropped_duplicate`, `kept_final`.
     """
-    raise NotImplementedError("TODO CP3: dedup_and_decontaminate")
+    X = np.asarray(embs, dtype=float)
+    cand = np.asarray(candidate_mask, dtype=bool).ravel()
+    V = np.asarray(val_embs, dtype=float)
+    if len(cand) != len(X):
+        raise ValueError("candidate_mask không khớp embs")
+    final = np.zeros(len(X), dtype=bool)
+    candidates = np.flatnonzero(cand)
+    dropped_leak = 0
+    survivors = []
+    if len(V):
+        leak_max = np.max(cosine_sim_matrix(X[candidates], V), axis=1)
+    else:
+        leak_max = np.full(len(candidates), -np.inf)
+    for idx, sim in zip(candidates, leak_max):
+        if sim >= leak_thresh:
+            dropped_leak += 1
+        else:
+            survivors.append(int(idx))
+    dropped_dup = 0
+    kept_indices = []
+    for idx in survivors:
+        if kept_indices:
+            sims = cosine_sim_matrix(X[idx:idx + 1], X[kept_indices])[0]
+            if np.any(sims >= dup_thresh):
+                dropped_dup += 1
+                continue
+        final[idx] = True
+        kept_indices.append(idx)
+    return final, {"candidates_in": int(len(candidates)),
+                   "dropped_val_leak": int(dropped_leak),
+                   "dropped_duplicate": int(dropped_dup),
+                   "kept_final": int(np.sum(final))}
 
 
 def effective_sample_size(weights: np.ndarray) -> float:
@@ -42,7 +79,13 @@ def effective_sample_size(weights: np.ndarray) -> float:
     tổng số lượt mẫu = 1180, nhưng sum(w^2) = 980 + 2000 = 2980 -> ESS = 1180^2 / 2980 ≈ 467.25.
     Trả về 0.0 nếu mảng rỗng hoặc tổng trọng số <= 0.
     """
-    raise NotImplementedError("TODO CP3: effective_sample_size")
+    w = np.asarray(weights, dtype=float).ravel()
+    if len(w) == 0:
+        return 0.0
+    w = np.maximum(w, 0.0)
+    total = float(np.sum(w))
+    denom = float(np.sum(w * w))
+    return float(total * total / denom) if total > 0 and denom > 0 else 0.0
 
 
 def select_informative_budget(
@@ -66,4 +109,26 @@ def select_informative_budget(
            theo `u_i` GIẢM DẦN (hoà thì chỉ số `i` nhỏ hơn đứng trước).
         5. Trả về mảng bool `selected_mask` dài bằng `len(labels)`.
     """
-    raise NotImplementedError("TODO CP3: select_informative_budget")
+    labels = np.asarray(labels).ravel()
+    probs = np.asarray(v1_probs, dtype=float).ravel()
+    keep = np.asarray(keep_mask, dtype=bool).ravel()
+    if not (len(labels) == len(probs) == len(keep)):
+        raise ValueError("labels, v1_probs và keep_mask phải cùng độ dài")
+    out = np.zeros(len(labels), dtype=bool)
+    candidates = np.flatnonzero(keep)
+    if len(candidates) <= budget_k:
+        out[candidates] = True
+        return out
+    uncertainty = 1.0 - np.abs(2.0 * probs - 1.0)
+    def ordered(indices):
+        return sorted((int(i) for i in indices), key=lambda i: (-uncertainty[i], i))
+    pos = ordered(candidates[labels[candidates] == 1])
+    neg = ordered(candidates[labels[candidates] == 0])
+    q = int(np.floor(budget_k * min_class_ratio))
+    chosen = pos[:q] + neg[:q]
+    chosen_set = set(chosen)
+    remaining = [i for i in candidates if int(i) not in chosen_set]
+    remaining = sorted((int(i) for i in remaining), key=lambda i: (-uncertainty[i], i))
+    chosen.extend(remaining[:max(0, budget_k - len(chosen))])
+    out[np.asarray(chosen, dtype=int)] = True
+    return out
